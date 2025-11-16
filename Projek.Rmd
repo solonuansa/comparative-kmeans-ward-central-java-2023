@@ -1,0 +1,320 @@
+---
+title: "Nama Laboratorium"
+author: "Nama Penulis"
+date: "`r Sys.Date()`"
+output: openintro::lab_report
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+```
+
+```{r library, message=FALSE, warning=FALSE}
+library(tidyverse)
+library(readxl)
+library(cluster)
+library(factoextra)
+library(FactoMineR)
+library(NbClust)
+library(GGally)
+library(caret)
+library(ggpubr)
+library(broom)
+library(corrplot)
+library(gridExtra)
+library(ggfortify)
+library(DT)
+library(psych)
+library(knitr)
+library(car)
+```
+
+# Impor Data
+```{r input data}
+data <- read_excel("data.xlsx")
+kabupaten_kota <- data$`Kabupaten/Kota`  # simpan kolom Kabupaten/Kota
+data_numeric <- data[, c("P1", "P2", "TPT", "Pengeluaran", "RLS")]  # ambil kolom numerik
+```
+# Analisis Deskriptif
+
+Sebelum melakukan klasterisasi, dilakukan analisis deskriptif terhadap data untuk memahami karakteristik dasar dari masing-masing variabel. Analisis ini meliputi nilai minimum, maksimum, rata-rata, dan standar deviasi untuk setiap variabel numerik yang digunakan dalam proses klasterisasi.
+
+```{r deskriptif}
+deskriptif <- data_numeric %>%
+  psych::describe() %>%
+  select(n, mean, sd, min, max) %>%
+  rename(
+    Jumlah = n,
+    Rata_rata = mean,
+    Std_Deviasi = sd,
+    Minimum = min,
+    Maksimum = max
+  )
+kable(
+  deskriptif,
+  caption = "Statistik Deskriptif Variabel Numerik",
+  digits = 2,
+  align = "ccccc"
+)
+```
+
+
+# Standardisasi Data
+```{r scaled}
+data_scaled <- scale(data_numeric)
+datatable(
+  data_scaled,
+  options = list(pageLength = 5, scrollX = TRUE),
+  caption = "Data Setelah Standardisasi",
+  rownames = FALSE
+)
+```
+
+# K-Means Clustering
+## Metode Elbow
+```{r elbow manual}
+wss <- numeric(10)
+for (k in 1:10) {
+  kmeans_model <- kmeans(data_scaled, centers = k, nstart = 25)
+  wss[k] <- kmeans_model$tot.withinss
+}
+plot(1:10, wss, type = "b", xlab = "Jumlah Klaster K", ylab = "Jumlah Kuadrat Dalam Klaster")
+```
+
+```{r elbow}
+fviz_nbclust(data_scaled, kmeans, method = "wss") +
+  geom_vline(xintercept = 3, linetype = "dashed", color = "red") +
+  labs(
+    title = "Metode Siku",
+    x = "Jumlah Klaster",
+    y = "Jumlah Kuadrat Dalam Klaster (WCSS)"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10)
+  )
+```
+
+```{r kmeans elbow}
+set.seed(123)
+final_k <- 3
+kmeans_elbow <- kmeans(data_scaled, centers = final_k, nstart = 25)
+```
+
+## Metode Silhouette
+```{r silhouette}
+fviz_nbclust(data_scaled, kmeans, method = "silhouette") +
+  labs(
+    title = "Metode Silhouette",
+    x = "Jumlah Klaster",
+    y = "Lebar Silhouette Rata-rata"
+  ) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10)
+  )
+```
+
+## Klasterisasi K-Means
+```{r kmeans}
+set.seed(123)
+k3_model <- kmeans(data_scaled, centers = 3, nstart = 25)
+
+p1 <- fviz_cluster(
+  k3_model, 
+  data = data_scaled, 
+  geom = "point", 
+  main = NULL  
+) +
+  theme_light()
+
+print(p1)
+```
+
+## Hasil Klasterisasi K=3
+```{r hasil}
+data_clustered <- data %>%
+  mutate(Cluster = as.factor(k3_model$cluster)) %>%
+  select(`Kabupaten/Kota`, P1, P2, TPT, `Pengeluaran`, RLS, Cluster)
+
+datatable(
+  data_clustered,
+  options = list(pageLength = 5, scrollX = TRUE),
+  caption = "Hasil Klasterisasi K-Means (k = 3)",
+  rownames = FALSE
+)
+```
+
+## Karakteristik Klaster K-Means
+```{r karakter}
+cluster_summary_k3 <- data_clustered %>%
+  group_by(Cluster) %>%
+  summarise(
+    Count = n(),
+    P1 = mean(P1, na.rm = TRUE),
+    P2 = mean(P2, na.rm = TRUE),
+    TPT = mean(TPT, na.rm = TRUE),
+    Pengeluaran_per_Kapita = mean(`Pengeluaran`, na.rm = TRUE),
+    RLS = mean(RLS, na.rm = TRUE)
+  )
+
+kable(
+  cluster_summary_k3,
+  caption = "Karakteristik Klaster (Rata-rata) - K-Means (k=3)",
+  digits = 2,
+  col.names = c("Klaster", "Jumlah Data", "Indeks Keparahan Kemiskinan (%)" ,"Indeks Kedalaman Kemiskinan (%)", "Tingkat Pengangguran (%)", "Pengeluaran", "Rata-rata Lama Sekolah (Tahun)"),
+  align = "cccccc",
+  row.names = FALSE
+)
+```
+## Centroid Klaster K-Means
+
+```{r centroid}
+centroid_kmeans <- as.data.frame(k3_model$centers)
+centroid_kmeans
+
+centroid_kmeans$Cluster <- paste("Klaster", 1:3)
+centroid_kmeans <- centroid_kmeans %>%
+  select(Cluster, everything())
+
+
+
+kable(
+  centroid_kmeans,
+  caption = "Centroid Tiap Klaster - K-Means (k=3)",
+  digits = 2,
+  col.names = c("Klaster", "P2 (scaled)", "TPT (scaled)", "Pengeluaran (scaled)", "RLS (scaled)", "P1 (scaled)"),
+  align = "cccccc",
+  row.names = FALSE
+)
+```
+
+# Klasterisasi Hierarkis (Ward)
+```{r hierarchical ward}
+dist_matrix <- dist(data_scaled, method = "euclidean")
+hc_ward <- hclust(dist_matrix, method = "ward.D2")
+p_ward <- fviz_dend(hc_ward, k = 3, main = "Dendrogram - Metode Ward", k_colors = "jco", rect = TRUE) +
+  theme_minimal() +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+print(p_ward)
+
+cluster_ward <- cutree(hc_ward, k = 3)
+
+hc_results <- data.frame(
+  `Kabupaten/Kota` = kabupaten_kota,
+  Ward = as.factor(cluster_ward)
+)
+
+datatable(
+  hc_results,
+  options = list(pageLength = 5, scrollX = TRUE),
+  caption = "Penugasan Klasterisasi Hierarkis Ward (k = 3)",
+  rownames = FALSE
+)
+```
+
+# Karakteristik Klaster Hierarkis (Ward)
+```{r karakter ward}
+data_clustered_ward <- data %>%
+  mutate(Cluster = as.factor(cluster_ward)) %>%
+  select(`Kabupaten/Kota`, P1 ,P2, TPT, `Pengeluaran`, RLS, Cluster)
+
+cluster_summary_ward <- data_clustered_ward %>%
+  group_by(Cluster) %>%
+  summarise(
+    Count = n(),
+    P2 = mean(P2, na.rm = TRUE),
+    TPT = mean(TPT, na.rm = TRUE),
+    Pengeluaran_per_Kapita = mean(`Pengeluaran`, na.rm = TRUE),
+    RLS = mean(RLS, na.rm = TRUE),
+    P1 = mean(P1, na.rm = TRUE)
+  )
+
+kable(
+  cluster_summary_ward,
+  caption = "Karakteristik Klaster (Rata-rata) - Hierarkis Ward (k=3)",
+  digits = 2,
+  col.names = c("Klaster", "Jumlah Data", "Indeks Keparahan Kemiskinan", "Indeks Kedalaman Kemiskinan (%)", "Tingkat Pengangguran (%)", "Pengeluaran", "Rata-rata Lama Sekolah (Tahun)"),
+  align = "cccccc",
+  row.names = FALSE
+)
+```
+
+# Perbandingan K-Means dan Ward
+```{r comparison}
+# Fungsi untuk menghitung WCSS untuk klasterisasi hierarkis
+compute_wcss <- function(data, clusters) {
+  sum(sapply(unique(clusters), function(c) {
+    cluster_points <- data[clusters == c, , drop = FALSE]
+    if (nrow(cluster_points) > 0) {
+      centroid <- colMeans(cluster_points)
+      sum(rowSums((cluster_points - centroid)^2))
+    } else 0
+  }))
+}
+
+# Silhouette dan WCSS untuk K-means
+sil_k3 <- silhouette(k3_model$cluster, dist_matrix)
+# Silhouette dan WCSS untuk Ward
+sil_ward <- silhouette(cluster_ward, dist_matrix)
+wcss_ward <- compute_wcss(data_scaled, cluster_ward)
+
+# Plot Silhouette untuk K-means
+p_sil_k3 <- fviz_silhouette(sil_k3, label = FALSE) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, size = 14),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10)  ) +
+  geom_vline(xintercept = mean(sil_k3[, 3]), linetype = "dashed", color = "red") +
+  coord_flip()
+
+# Plot Silhouette untuk Ward
+p_sil_ward <- fviz_silhouette(sil_ward, label = FALSE) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, size = 14),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10)
+  ) +
+  geom_vline(xintercept = mean(sil_ward[, 3]), linetype = "dashed", color = "red") +
+  coord_flip()
+
+print(p_sil_k3)
+print(p_sil_ward)
+
+# Gabungkan hasil perbandingan
+comparison_df <- data.frame(
+  Metode = c("K-means (k=3)", "HC Ward"),
+  Silhouette = c(mean(sil_k3[, 3]), mean(sil_ward[, 3])),
+  WCSS = c(k3_model$tot.withinss, wcss_ward)
+)
+
+kable(
+  comparison_df,
+  caption = "Perbandingan Metode Klasterisasi: Koefisien Silhouette dan WCSS",
+  digits = 3,
+  col.names = c("Metode", "Koefisien Silhouette Rata-rata", "WCSS"),
+  align = "lcc",
+  row.names = FALSE
+)
+```
+
+# Kabupaten/Kota per Klaster (K-Means k=3)
+```{r kabupaten cluster}
+result <- data.frame(`Kabupaten/Kota` = kabupaten_kota, Cluster = k3_model$cluster)
+cluster_1 <- result %>% filter(Cluster == 1)
+cluster_2 <- result %>% filter(Cluster == 2)
+cluster_3 <- result %>% filter(Cluster == 3)
+
+kable(cluster_1, caption = "Kabupaten/Kota Klaster 1")
+kable(cluster_2, caption = "Kabupaten/Kota Klaster 2")
+kable(cluster_3, caption = "Kabupaten/Kota Klaster 3")
+
+# save result to csv
+write.csv(result, "kabupaten_kota_per_cluster.csv", row.names = FALSE)
+```
