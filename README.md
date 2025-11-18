@@ -37,35 +37,6 @@ The analysis uses the following variables:
 
 - `project.Rmd`: R Markdown file containing the complete analysis code
 - `data.xlsx`: Dataset of regencies/cities in Central Java (not included in repository)
-- `kabupaten_kota_per_cluster.csv`: Results of regency/city grouping per cluster
-
-## Requirements
-
-Required R packages:
-- tidyverse
-- readxl
-- cluster
-- factoextra
-- FactoMineR
-- NbClust
-- GGally
-- caret
-- ggpubr
-- broom
-- corrplot
-- gridExtra
-- ggfortify
-- DT
-- psych
-- knitr
-- car
-
-## How to Use
-
-1. Clone this repository
-2. Ensure all required R packages are installed
-3. Prepare the `data.xlsx` file with the appropriate format
-4. Run the `project.Rmd` file in RStudio
 
 ## Results
 
@@ -76,9 +47,13 @@ The analysis produces:
 - Performance comparison between both methods
 - List of regencies/cities per cluster
 
-## Author
+## Team Members
 
-Author Name
+- Khrisna Putri Maharani
+- Muhammad Aditya Wicaksono Setiawan
+- Salsabila Arij Aula
+- Solo Bening Nuansa Nanditya
+- Tafana Zuhaida
 
 ## License
 
